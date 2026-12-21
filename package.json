@@ -1,7 +1,7 @@
 {
   "name": "@cmoniq/cmoniq-lockodile",
   "version": "0.1.0",
-  "description": "lockodile — lightweight secrets resolver supporting 1Password CLI (op://), environment variables (env://), and private files (file://)",
+  "description": "Zero-dependency secret resolver for op://, sops://, env://, and file:// references",
   "license": "FSL-1.1-ALv2",
   "repository": {
     "type": "git",
@@ -19,7 +19,9 @@
   },
   "files": [
     "dist/src",
-    "README.md"
+    "README.md",
+    "llms.txt",
+    "assets"
   ],
   "exports": {
     ".": {

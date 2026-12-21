@@ -1,0 +1,19 @@
+# @cmoniq/cmoniq-lockodile
+
+> Resolve secrets from explicit URIs with zero dependencies — without invoking a shell or printing secret values.
+
+Zero-dependency TypeScript library and agent-safe CLI resolving `op://`, `sops://`, `env://`, and `file://` secret references.
+
+## Entry points
+- [README](README.md): Install, TypeScript API, supported URI schemes, CLI commands, and refusal codes.
+
+## TypeScript API
+- `resolveSecret(ref, options?)`, `resolveSecretMap(refs, options?)`, `createSecretResolver(options?)`: Resolve explicit secret URIs with per-resolver caching for `op://` and `sops://`.
+- `schemeOf(ref)`, `parseSecretScheme(ref)`: Inspect or validate secret URI schemes.
+- `check1Password(options?)`: Check 1Password CLI readiness without reading any secret.
+
+## Agent CLI commands
+- `lockodile doctor --json`: Verify 1Password CLI availability and auth mode without printing secret values.
+- `lockodile check <ref> --json`: Verify one or more secret references resolve (reports scheme and byte length only).
+- `lockodile read <ref>`: Print a resolved secret value to stdout for shell scripts.
+- `lockodile version`: Print the lockodile version.

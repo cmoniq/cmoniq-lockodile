@@ -1,22 +1,18 @@
-# lockodile (`@cmoniq/cmoniq-lockodile`)
+# @cmoniq/cmoniq-lockodile
 
-Lightweight, zero-dependency secrets resolver for developer tools and MCP servers.
+Resolve secrets from explicit URIs with zero dependencies — without invoking a shell or printing secret values.
 
-## Supported secret references
+`lockodile` resolves `op://`, `sops://`, `env://`, and `file://` references for local developer tools and MCP servers. Every reference uses an explicit URI scheme so configurations never confuse literals with secrets, subprocesses run via `execFileSync` with no shell, and diagnostic commands never print secret values.
 
-Every reference uses an explicit URI scheme, so a configuration never mixes literals with secrets:
+## Install
 
-| Scheme | Example | Backend |
-|---|---|---|
-| `op://` | `op://Personal/GitHub/token` | 1Password CLI (`op`, or `op.exe` on WSL for Windows Hello biometrics; `OP_SERVICE_ACCOUNT_TOKEN` works on headless servers and in CI) |
-| `sops://` | `sops://~/secrets/api.enc.yaml#api.token` | SOPS-encrypted file (`sops --decrypt` without a shell; omits `#<key>` to decrypt a whole file, or extracts a dot-separated key path from `.env`/YAML/JSON) |
-| `env://` | `env://GITHUB_TOKEN` | Process environment variable |
-| `file://` | `file://~/.config/my-app/token` | Private local file (the path `~` and a path that starts with `~/` name the home directory of the user, a relative path is resolved against the base directory, and on POSIX the file must be readable by its owner only — `chmod 600`) |
+```bash
+npm install @cmoniq/cmoniq-lockodile
+```
 
-A reference that names no scheme, or names a scheme that lockodile does not resolve, is refused
-with the code `INVALID_REFERENCE`.
+Requires Node.js >= 20. Zero runtime dependencies.
 
-## Library usage
+## Usage
 
 ```ts
 import { createSecretResolver, resolveSecret, resolveSecretMap } from "@cmoniq/cmoniq-lockodile"
@@ -28,96 +24,90 @@ const mcpEnv = resolveSecretMap({
   API_CREDENTIAL: "op://Development/API/credential",
   BASE_URL: "env://API_BASE_URL",
 })
+
+const single = resolveSecret("file://~/.config/my-app/token")
 ```
 
-`resolveSecret(ref, options)` resolves one reference, `resolveSecretMap(refs, options)` resolves
-many, and `createSecretResolver(options)` returns a resolver that keeps the value of every
-`op://` reference in memory until `clearCache()` is called on it.
+## API
 
-The options of all three:
+| Export | Purpose |
+| :--- | :--- |
+| `resolveSecret(ref, options?)` | Resolve one `op://`, `sops://`, `env://`, or `file://` reference |
+| `resolveSecretMap(refs, options?)` | Resolve a record of named secret references sharing one in-memory `op://` / `sops://` cache |
+| `createSecretResolver(options?)` | Create a reusable resolver with `resolve()`, `resolveMap()`, and `clearCache()` |
+| `schemeOf(ref)` | Return `"op" \| "sops" \| "env" \| "file" \| null` without throwing |
+| `parseSecretScheme(ref)` | Return the explicit scheme or throw `LockodileError` (`INVALID_REFERENCE`) |
+| `check1Password(options?)` | Inspect 1Password CLI availability, auth mode, and WSL status without reading secrets |
+| `resolveOpBinary(options?)` | Resolve the `op` / `op.exe` binary (`opBin` > `LOCKODILE_OP_BIN` > WSL `op.exe` > `op`) |
+| `resolveSopsBinary(options?)` | Resolve the `sops` binary (`sopsBin` > `LOCKODILE_SOPS_BIN` > `sops`) |
+| `parseSopsReference(ref)` | Parse `sops://<path>` or `sops://<path>#<key>` into path and optional key |
+| `LockodileError` | Structured error with typed `code` (`LockodileErrorCode`) naming the reference, never the secret |
+| `runCli(argv, io?)` | Run the CLI programmatically with injectable stdout/stderr and resolver options |
+
+### Resolver options
 
 | Option | Meaning |
-|---|---|
-| `baseDir` | The folder a relative `file://` or `sops://` reference is resolved against (default: the working directory) |
-| `opBin` | The path or the name of the 1Password CLI (the environment variable `LOCKODILE_OP_BIN` says the same) |
-| `sopsBin` | The path or the name of the SOPS CLI (the environment variable `LOCKODILE_SOPS_BIN` says the same) |
-| `env` | The environment the `env://` references read, and the environment the 1Password CLI is given |
-| `allowInsecureFilePermissions` | Read a `file://` reference whose file others can read (default: `false`) |
-| `platform` | The platform the permission check of a file uses (default: the platform of the process) |
-| `wsl` | Whether the 1Password CLI is looked for as `op.exe` first (default: detected) |
-| `run` | The function that runs the 1Password CLI (default: the CLI of the machine; a test double) |
+| :--- | :--- |
+| `baseDir` | Base directory for relative `file://` and `sops://` references (default: `process.cwd()`) |
+| `opBin` | Path or name of the 1Password CLI (also reads `LOCKODILE_OP_BIN`) |
+| `sopsBin` | Path or name of the SOPS CLI (also reads `LOCKODILE_SOPS_BIN`) |
+| `env` | Environment object read by `env://` and passed to `op` / `sops` |
+| `allowInsecureFilePermissions` | Allow reading POSIX `file://` targets readable by group or others (default: `false`) |
+| `platform` | Override platform check for POSIX `0600` permission enforcement |
+| `wsl` | Override WSL detection for preferring `op.exe` |
+| `run` | Injectable subprocess runner for deterministic unit tests |
 
-## Command line
+## Supported schemes
+
+| Scheme | Example | Backend |
+| :--- | :--- | :--- |
+| `op://` | `op://Personal/GitHub/token` | 1Password CLI (`op`, or `op.exe` on WSL for Windows Hello; `OP_SERVICE_ACCOUNT_TOKEN` on headless servers/CI) |
+| `sops://` | `sops://~/secrets/api.enc.yaml#api.token` | SOPS CLI (`sops --decrypt` without a shell; omit `#<key>` for the whole file or extract a dot-separated key from `.env`/YAML/JSON) |
+| `env://` | `env://GITHUB_TOKEN` | Process environment variable (empty string counts as missing) |
+| `file://` | `file://~/.config/my-app/token` | Private local file (expands `~`, resolves relative paths against `baseDir`, enforces owner-only permissions on POSIX) |
+
+## CLI
+
+`doctor` and `check` are safe for coding agents: they never print secret values.
 
 ```bash
-lockodile doctor --json                    # verify the 1Password CLI and the sign-in, never a secret value
-lockodile check op://Dev/API/token --json  # verify that a reference resolves, without printing its value
-lockodile check op://Dev/API/token env://GITHUB_TOKEN --json  # verify several references at once
-lockodile read op://Dev/API/token          # print the value of a reference to stdout, for scripts
-lockodile check file://token --base-dir .  # resolve a relative file:// reference against a folder
-lockodile version                          # print the version
-lockodile help                             # print the usage
+lockodile doctor --json                                      # check 1Password CLI readiness
+lockodile check op://Dev/API/token env://GITHUB_TOKEN --json # verify references without printing values
+lockodile check file://token --base-dir . --json             # resolve a relative file:// reference
+lockodile read op://Dev/API/token                            # print resolved secret value to stdout
+lockodile version                                            # print version
+lockodile help                                               # print usage
 ```
-
-Every level of the command line prints its own usage and leaves with 0 when it is asked for it —
-`lockodile --help`, `lockodile doctor --help`, `lockodile check --help`, `lockodile read --help`
-and `lockodile version --help` all do. A word that the level does not know — an unknown command,
-an unknown flag, or a flag that belongs to another command — is refused with the exit code 2 on
-stderr.
 
 | Exit code | Meaning |
-|---|---|
-| `0` | The command did what it was asked to do |
-| `1` | The command could not do what it was asked to do; the reason is on stderr |
-| `2` | The command line was used wrongly; the refusal is on stderr |
+| :--- | :--- |
+| `0` | Command succeeded |
+| `1` | Command failed (missing secret, auth required, or backend failure) |
+| `2` | Invalid command line usage |
 
-`doctor` and `check` never print the value of a secret. `check` verifies one or more references
-and leaves with `0` when every reference resolves, with `1` when at least one reference fails to
-resolve, and with `2` when the command line names no reference. `check --json` answers with `ok`
-— true when every reference resolves — and with one entry per reference: the scheme, the
-reference and the number of bytes of the value, plus the refusal code and the refusal of the
-reference that does not resolve. `doctor --json` answers with `ok`, the 1Password CLI
-availability, the 1Password auth mode and the account the CLI belongs to; when the 1Password CLI
-is not ready, the answer carries the refusal code `OP_UNAVAILABLE` or `OP_AUTH_REQUIRED`. `doctor`
-names the same fields in its summary line, and the error line of a 1Password CLI that is not ready
-carries the same refusal code.
+## Refusal codes
 
-## Refusals
+Every `LockodileError` names the code, the reference/variable/path, and a runnable recovery command — never the secret value:
 
-A refusal is read by an agent that acts on it literally, so it names the cause with the values
-that were given and gives the way out as a command that works as printed:
+`INVALID_REFERENCE`, `ENV_MISSING`, `FILE_MISSING`, `FILE_INSECURE`, `FILE_UNREADABLE`, `OP_UNAVAILABLE`, `OP_AUTH_REQUIRED`, `OP_READ_FAILED`, `SOPS_UNAVAILABLE`, `SOPS_KEY_MISSING`, `SOPS_READ_FAILED`, plus CLI codes `MISSING_REFERENCE` and `UNEXPECTED_FAILURE`.
 
-```
-ERROR [ENV_MISSING]: the environment variable "GITHUB_TOKEN" was not read.
-The environment of this process holds no value for "GITHUB_TOKEN" (an empty value counts as missing).
-Set GITHUB_TOKEN in the environment of this process, then:
-Run: lockodile check env://GITHUB_TOKEN
-Rule: SRQ-LKD-003 (an env:// reference reads the named variable, a file:// reference reads a private file).
-```
+<!-- generated: public-kit.readme-footer -->
+## Documentation
 
-The first line carries the verdict and the code, the second the cause, the last the rule. The
-codes of the refusals of the resolver:
+| Document | What's Inside |
+| :--- | :--- |
+| **[`llms.txt`](llms.txt)** | Compact machine-friendly entry point for coding agents |
 
-| Code | Meaning |
-|---|---|
-| `INVALID_REFERENCE` | The reference names no scheme lockodile resolves, or names a target that breaks the syntax of its scheme |
-| `ENV_MISSING` | The environment variable holds no value |
-| `FILE_MISSING` | There is no file at the path of the reference |
-| `FILE_INSECURE` | The file is readable by its group or by others |
-| `FILE_UNREADABLE` | The file exists but could not be read |
-| `OP_UNAVAILABLE` | The 1Password CLI is not installed |
-| `OP_AUTH_REQUIRED` | The 1Password CLI is installed but not signed in |
-| `OP_READ_FAILED` | The 1Password CLI failed to read the reference |
-| `SOPS_UNAVAILABLE` | The SOPS CLI is not installed |
-| `SOPS_KEY_MISSING` | The SOPS CLI found no matching decryption key for the file |
-| `SOPS_READ_FAILED` | The SOPS CLI failed to decrypt or extract the reference |
+## License
 
-The command line carries two more codes:
+> [!NOTE]
+> Licensed under **Functional Source License 1.1 (`FSL-1.1-ALv2`)** — 100% readable source running locally on your machine, free for personal and internal work use, converting automatically to Apache-2.0 two years after each release.
 
-| Code | Meaning |
-|---|---|
-| `MISSING_REFERENCE` | The command reads a secret reference and got none |
-| `UNEXPECTED_FAILURE` | The command stopped for a failure that is none of the refusals lockodile knows |
+---
 
-No refusal ever names the value of a secret — only the reference, the variable name and the file
-path.
+<p align="center">
+  <img src="./assets/cmoniq-wordmark.svg" alt="Cmoniq" height="24" />
+  <br />
+  <sub>Part of the <strong>Cmoniq</strong> modular AI-engineering toolset &middot; <code>@cmoniq/cmoniq-lockodile</code></sub>
+</p>
+<!-- /generated -->
