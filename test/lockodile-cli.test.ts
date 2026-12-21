@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
-import { unexpectedFailureRefusal } from "../src/index.js"
+import { unexpectedFailureRefusal, VERSION } from "../src/index.js"
 
 /** The built command line of lockodile. */
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.js")
@@ -53,7 +53,7 @@ interface Level {
 
 /** The levels of the command line of lockodile. */
 const LEVELS: readonly Level[] = [
-  { path: [], marker: "lockodile 0.1.0", flags: ["--help", "-h", "--version", "-v"] },
+  { path: [], marker: `lockodile ${VERSION}`, flags: ["--help", "-h", "--version", "-v"] },
   { path: ["doctor"], marker: "lockodile doctor", flags: ["--json", "--help", "-h"] },
   { path: ["check"], marker: "lockodile check", flags: ["--base-dir", "--json", "--help", "-h"] },
   { path: ["read"], marker: "lockodile read", flags: ["--base-dir", "--help", "-h"] },

@@ -5,6 +5,7 @@
  * Every level knows its own words and its own flags, so that the usage of a level can be
  * printed and a word the level does not know can be refused by name (SRQ-HRN-093).
  */
+import { readFileSync } from "node:fs"
 import {
   missingValueRefusal,
   tooManyReferencesRefusal,
@@ -14,8 +15,10 @@ import {
   unexpectedValueRefusal,
 } from "./cli-refusals.js"
 
-/** The version of lockodile. */
-export const VERSION = "0.1.0"
+/** The version of lockodile, read from package.json so one file holds it. */
+export const VERSION: string = (
+  JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }
+).version
 
 /** The commands of lockodile, in the order they are printed. */
 export const COMMANDS = ["doctor", "check", "read", "version", "help"] as const

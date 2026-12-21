@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to `@cmoniq/cmoniq-lockodile` are documented in this file.
+
+## 0.2.0 - 2026-12-21
+
+### Added
+
+- Zero-dependency secret resolver for `op://`, `sops://`, `env://`, and `file://` URIs with per-resolver caching for `op://` and `sops://`.
+- `sops://` backend decrypting SOPS-encrypted files and dot-separated key paths directly via `execFileSync` without invoking a shell.
+- Agent-safe CLI (`doctor`, `check`, `read`, `version`, `help`) with `--json`, per-level `--help`, and strict unknown-command/unknown-flag refusals.
+- Public Tier 3 library kit (`README.md`, `llms.txt`, and `assets/cmoniq-wordmark.svg`).
+
+### Changed
+
+- `check` verifies every named reference and reports per-reference scheme, byte length, and typed refusal codes without printing secret values.
+- `doctor` reports 1Password CLI availability, auth mode, and typed refusal codes (`OP_UNAVAILABLE`, `OP_AUTH_REQUIRED`).
+- Refusals name the cause, the reference or path involved, and a runnable recovery command without printing secret values.
+
+### Fixed
+
+- CLI version output reads directly from `package.json` instead of a hardcoded constant.
