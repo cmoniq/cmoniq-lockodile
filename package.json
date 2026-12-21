@@ -1,0 +1,43 @@
+{
+  "name": "@cmoniq/cmoniq-lockodile",
+  "version": "0.1.0",
+  "description": "lockodile — lightweight secrets resolver supporting 1Password CLI (op://), environment variables (env://), and private files (file://)",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmoniq/cmoniq-lockodile.git"
+  },
+  "homepage": "https://github.com/cmoniq/cmoniq-lockodile#readme",
+  "bugs": {
+    "url": "https://github.com/cmoniq/cmoniq-lockodile/issues"
+  },
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "lockodile": "./dist/src/cli.js"
+  },
+  "files": [
+    "dist/src",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist/src dist/test && tsc && chmod +x dist/src/cli.js",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && if [ -f ../lib/run_tests.mjs ]; then node ../lib/run_tests.mjs dist/test/*.test.js; else node --test --test-concurrency=4 dist/test/*.test.js; fi",
+    "clean": "rm -rf dist"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}
