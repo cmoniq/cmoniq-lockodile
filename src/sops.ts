@@ -9,7 +9,6 @@ import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 import { LockodileError } from "./errors.js"
-import type { OpRunner } from "./onepassword.js"
 import { fileMissingRefusal } from "./resolver-refusals.js"
 import {
   invalidSopsReferenceRefusal,
@@ -17,6 +16,9 @@ import {
   sopsReadFailedRefusal,
   sopsUnavailableRefusal,
 } from "./sops-refusals.js"
+
+/** Subprocess runner invoked without a shell (injectable in unit tests). */
+export type CommandRunner = (binary: string, args: readonly string[], env: NodeJS.ProcessEnv) => string
 
 export interface SopsOptions {
   /** Override the `sops` binary path or name (also reads `LOCKODILE_SOPS_BIN`). */
@@ -26,7 +28,18 @@ export interface SopsOptions {
   /** Environment variables passed to the `sops` process. */
   readonly env?: NodeJS.ProcessEnv
   /** Override subprocess execution (useful in unit tests). */
-  readonly run?: OpRunner
+  readonly run?: CommandRunner
+}
+
+export interface SopsStatus {
+  /** Whether the SOPS CLI binary answered `--version`. */
+  readonly available: boolean
+  /** Resolved binary path or name, or `null` when unavailable. */
+  readonly binary: string | null
+  /** Parsed SOPS version string when available. */
+  readonly version?: string
+  /** Human-readable diagnostic when SOPS is unavailable. */
+  readonly error?: string
 }
 
 export interface ParsedSopsRef {
@@ -51,22 +64,41 @@ function defaultRun(binary: string, args: readonly string[], env: NodeJS.Process
   })
 }
 
-function canExecute(binary: string, run: OpRunner, env: NodeJS.ProcessEnv): boolean {
+function parseSopsVersion(output: string): string | undefined {
+  const firstLine = output.split(/\r?\n/, 1)[0]?.trim() ?? ""
+  if (!firstLine) return undefined
+  const semver = firstLine.match(/\b(\d+\.\d+\.\d+(?:-[^\s]+)?)\b/)
+  return semver ? semver[1] : firstLine
+}
+
+function sopsBinaryCandidate(options: SopsOptions, env: NodeJS.ProcessEnv): string {
+  return options.sopsBin?.trim() || env.LOCKODILE_SOPS_BIN?.trim() || "sops"
+}
+
+/** Check whether the SOPS CLI is installed and ready to answer `sops --decrypt`. */
+export function checkSops(options: SopsOptions = {}): SopsStatus {
+  const env = options.env ?? process.env
+  const run = options.run ?? defaultRun
+  const candidate = sopsBinaryCandidate(options, env)
   try {
-    run(binary, ["--version"], env)
-    return true
+    const version = parseSopsVersion(run(candidate, ["--version"], env))
+    return {
+      available: true,
+      binary: candidate,
+      ...(version === undefined ? {} : { version }),
+    }
   } catch {
-    return false
+    return {
+      available: false,
+      binary: null,
+      error: `The SOPS CLI (${candidate}) is not installed on PATH. Install sops, then: lockodile doctor --json`,
+    }
   }
 }
 
 /** Find the SOPS CLI binary: `sopsBin` option > `LOCKODILE_SOPS_BIN` > `sops`. */
 export function resolveSopsBinary(options: SopsOptions = {}): string | null {
-  const env = options.env ?? process.env
-  const run = options.run ?? defaultRun
-  const explicit = options.sopsBin?.trim() || env.LOCKODILE_SOPS_BIN?.trim()
-  const candidate = explicit || "sops"
-  return canExecute(candidate, run, env) ? candidate : null
+  return checkSops(options).binary
 }
 
 /** Parse a `sops://<path>` or `sops://<path>#<key>` reference. */

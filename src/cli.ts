@@ -14,8 +14,8 @@ import { parseCommandLine, VERSION } from "./cli-levels.js"
 import { missingReferenceRefusal, unexpectedFailureRefusal } from "./cli-refusals.js"
 import { synopsisOf, usageOf } from "./cli-usage.js"
 import { LockodileError, MISSING_REFERENCE, UNEXPECTED_FAILURE, type RefusalCode } from "./errors.js"
-import { check1Password } from "./onepassword.js"
 import { resolveSecret, schemeOf, type ResolverOptions } from "./resolve.js"
+import { checkSops } from "./sops.js"
 
 export interface CliIo {
   readonly stdout?: (text: string) => void
@@ -104,23 +104,17 @@ export function runCli(argv: readonly string[], io: CliIo = {}): number {
   const { command, options, references } = parsed
 
   if (command === "doctor") {
-    const status = check1Password(io.resolverOptions)
-    // The readiness of the 1Password CLI: the CLI is available, and the auth mode is one of
-    // the two that can read a secret (SRQ-LKD-004).
-    const ok = status.available && (status.authMode === "service-account" || status.authMode === "desktop-or-cli")
-    // The refusal code of the state that is not ready: the CLI is missing, or it is not signed
-    // in. The codes are the ones of the resolver, so that one reader knows every typed code.
-    const code = ok ? undefined : status.available ? "OP_AUTH_REQUIRED" : "OP_UNAVAILABLE"
-    // The fields that the requirement names, so that the summary line carries them too.
-    const fields = `available=${status.available} auth=${status.authMode} binary=${status.binary ?? "none"}`
+    const status = checkSops(io.resolverOptions)
+    // The readiness of the SOPS CLI: the binary answers `--version` (SRQ-LKD-004).
+    const ok = status.available
+    const code = ok ? undefined : "SOPS_UNAVAILABLE"
+    const fields = `available=${status.available} binary=${status.binary ?? "none"}${status.version ? ` version=${status.version}` : ""}`
     if (options.json) {
-      out(`${JSON.stringify({ ok, ...(code === undefined ? {} : { code }), onepassword: status }, null, 2)}\n`)
+      out(`${JSON.stringify({ ok, ...(code === undefined ? {} : { code }), sops: status }, null, 2)}\n`)
     } else if (ok) {
-      out(
-        `1Password ready: ${fields}${status.account ? ` account=${status.account}` : ""}${status.wsl ? " (WSL)" : ""}\n`,
-      )
+      out(`SOPS ready: ${fields}\n`)
     } else {
-      err(`ERROR [${code}]: the 1Password CLI is not ready: ${fields}\n${status.error ?? status.authMode}\n`)
+      err(`ERROR [${code}]: the SOPS CLI is not ready: ${fields}\n${status.error ?? "unavailable"}\n`)
     }
     return ok ? 0 : 1
   }

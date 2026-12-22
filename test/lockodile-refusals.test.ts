@@ -20,9 +20,9 @@ test("the refusal of a reference without a scheme names the schemes and the way 
   assert.equal(refusal.code, "INVALID_REFERENCE")
   assert.deepEqual(refusal.lines, [
     'ERROR [INVALID_REFERENCE]: the secret reference "bogus://value" was not resolved.',
-    "The reference does not start with one of the schemes lockodile resolves: op://<vault>/<item>/<field>, sops://<path>[#<key>], env://<VAR_NAME>, file://<path>.",
+    "The reference does not start with one of the schemes lockodile resolves: sops://<path>[#<key>], env://<VAR_NAME>, file://<path>.",
     "Run: lockodile --help",
-    "Rule: SRQ-LKD-001 (only the explicit schemes op://, sops://, env:// and file:// are resolved).",
+    "Rule: SRQ-LKD-001 (only the explicit schemes sops://, env:// and file:// are resolved).",
   ])
 })
 
@@ -34,7 +34,7 @@ test("the refusal of a malformed variable name names the name and the way out", 
     'ERROR [INVALID_REFERENCE]: the secret reference "env://9bad" was not resolved.',
     '"9bad" is not a name an environment variable can have: it starts with a letter or "_" and holds letters, digits and "_".',
     "Run: lockodile --help",
-    "Rule: SRQ-LKD-001 (only the explicit schemes op://, sops://, env:// and file:// are resolved).",
+    "Rule: SRQ-LKD-001 (only the explicit schemes sops://, env:// and file:// are resolved).",
   ])
 })
 
@@ -46,19 +46,19 @@ test("the refusal of an empty file path names the path and the way out", () => {
     'ERROR [INVALID_REFERENCE]: the secret reference "file://" was not resolved.',
     "The path of the reference is empty.",
     "Run: lockodile --help",
-    "Rule: SRQ-LKD-001 (only the explicit schemes op://, sops://, env:// and file:// are resolved).",
+    "Rule: SRQ-LKD-001 (only the explicit schemes sops://, env:// and file:// are resolved).",
   ])
 })
 
-test("the refusal of a malformed op:// reference names the three parts and the way out", () => {
-  const refusal = refusalOf(() => resolveSecret("op://only-two-parts"))
+test("the refusal of a retired op:// scheme names the supported schemes and the way out", () => {
+  const refusal = refusalOf(() => resolveSecret("op://Dev/API/token"))
 
   assert.equal(refusal.code, "INVALID_REFERENCE")
   assert.deepEqual(refusal.lines, [
-    'ERROR [INVALID_REFERENCE]: the secret reference "op://only-two-parts" was not resolved.',
-    "An op:// reference names a vault, an item and a field: op://<vault>/<item>/<field>.",
+    'ERROR [INVALID_REFERENCE]: the secret reference "op://Dev/API/token" was not resolved.',
+    "The reference does not start with one of the schemes lockodile resolves: sops://<path>[#<key>], env://<VAR_NAME>, file://<path>.",
     "Run: lockodile --help",
-    "Rule: SRQ-LKD-001 (only the explicit schemes op://, sops://, env:// and file:// are resolved).",
+    "Rule: SRQ-LKD-001 (only the explicit schemes sops://, env:// and file:// are resolved).",
   ])
 })
 

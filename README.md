@@ -3,7 +3,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/lockup-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./assets/lockup-light.svg" />
-    <img src="./assets/lockup-light.svg" alt="lockodile by Cmoniq — Zero-dependency secret resolver for op://, sops://, env://, and file:// references" width="840" height="110" />
+    <img src="./assets/lockup-light.svg" alt="lockodile by Cmoniq — Zero-dependency secret resolver for sops://, env://, and file:// references" width="780" height="110" />
   </picture>
 </p>
 
@@ -22,7 +22,7 @@
 
 ---
 
-`lockodile` resolves `op://`, `sops://`, `env://`, and `file://` references for local developer tools and MCP servers. Every reference uses an explicit URI scheme so configurations never confuse literals with secrets, subprocesses run via `execFileSync` with no shell, and diagnostic commands never print secret values.
+`lockodile` resolves `sops://`, `env://`, and `file://` references for local developer tools and MCP servers. Every reference uses an explicit URI scheme so configurations never confuse literals with secrets, subprocesses run via `execFileSync` with no shell, and diagnostic commands never print secret values.
 
 ## Install
 
@@ -38,10 +38,10 @@ Requires Node.js >= 20. Zero runtime dependencies.
 import { createSecretResolver, resolveSecret, resolveSecretMap } from "@cmoniq/cmoniq-lockodile"
 
 const resolver = createSecretResolver()
-const value = resolver.resolve("op://Development/API/credential") // cached per resolver
+const value = resolver.resolve("sops://~/secrets/api.enc.yaml#api.token") // cached per resolver
 
 const mcpEnv = resolveSecretMap({
-  API_CREDENTIAL: "op://Development/API/credential",
+  API_CREDENTIAL: "sops://~/secrets/api.enc.yaml#api.token",
   BASE_URL: "env://API_BASE_URL",
 })
 
@@ -52,13 +52,12 @@ const single = resolveSecret("file://~/.config/my-app/token")
 
 | Export | Purpose |
 | :--- | :--- |
-| `resolveSecret(ref, options?)` | Resolve one `op://`, `sops://`, `env://`, or `file://` reference |
-| `resolveSecretMap(refs, options?)` | Resolve a record of named secret references sharing one in-memory `op://` / `sops://` cache |
+| `resolveSecret(ref, options?)` | Resolve one `sops://`, `env://`, or `file://` reference |
+| `resolveSecretMap(refs, options?)` | Resolve a record of named secret references sharing one in-memory `sops://` cache |
 | `createSecretResolver(options?)` | Create a reusable resolver with `resolve()`, `resolveMap()`, and `clearCache()` |
-| `schemeOf(ref)` | Return `"op" \| "sops" \| "env" \| "file" \| null` without throwing |
+| `schemeOf(ref)` | Return `"sops" \| "env" \| "file" \| null` without throwing |
 | `parseSecretScheme(ref)` | Return the explicit scheme or throw `LockodileError` (`INVALID_REFERENCE`) |
-| `check1Password(options?)` | Inspect 1Password CLI availability, auth mode, and WSL status without reading secrets |
-| `resolveOpBinary(options?)` | Resolve the `op` / `op.exe` binary (`opBin` > `LOCKODILE_OP_BIN` > WSL `op.exe` > `op`) |
+| `checkSops(options?)` | Inspect SOPS CLI availability and version without reading secrets |
 | `resolveSopsBinary(options?)` | Resolve the `sops` binary (`sopsBin` > `LOCKODILE_SOPS_BIN` > `sops`) |
 | `parseSopsReference(ref)` | Parse `sops://<path>` or `sops://<path>#<key>` into path and optional key |
 | `LockodileError` | Structured error with typed `code` (`LockodileErrorCode`) naming the reference, never the secret |
@@ -69,47 +68,47 @@ const single = resolveSecret("file://~/.config/my-app/token")
 | Option | Meaning |
 | :--- | :--- |
 | `baseDir` | Base directory for relative `file://` and `sops://` references (default: `process.cwd()`) |
-| `opBin` | Path or name of the 1Password CLI (also reads `LOCKODILE_OP_BIN`) |
 | `sopsBin` | Path or name of the SOPS CLI (also reads `LOCKODILE_SOPS_BIN`) |
-| `env` | Environment object read by `env://` and passed to `op` / `sops` |
+| `env` | Environment object read by `env://` and passed to `sops` |
 | `allowInsecureFilePermissions` | Allow reading POSIX `file://` targets readable by group or others (default: `false`) |
 | `platform` | Override platform check for POSIX `0600` permission enforcement |
-| `wsl` | Override WSL detection for preferring `op.exe` |
-| `run` | Injectable subprocess runner for deterministic unit tests |
+| `run` | Injectable subprocess runner (`CommandRunner`) for deterministic unit tests |
 
 ## Supported schemes
 
 | Scheme | Example | Backend |
 | :--- | :--- | :--- |
-| `op://` | `op://Personal/GitHub/token` | 1Password CLI (`op`, or `op.exe` on WSL for Windows Hello; `OP_SERVICE_ACCOUNT_TOKEN` on headless servers/CI) |
 | `sops://` | `sops://~/secrets/api.enc.yaml#api.token` | SOPS CLI (`sops --decrypt` without a shell; omit `#<key>` for the whole file or extract a dot-separated key from `.env`/YAML/JSON) |
 | `env://` | `env://GITHUB_TOKEN` | Process environment variable (empty string counts as missing) |
 | `file://` | `file://~/.config/my-app/token` | Private local file (expands `~`, resolves relative paths against `baseDir`, enforces owner-only permissions on POSIX) |
+
+> [!TIP]
+> Using an external password manager (1Password, Bitwarden, Vault)? Inject its secrets into the process environment (for example `op run -- ...`) and reference them with `env://`.
 
 ## CLI
 
 `doctor` and `check` are safe for coding agents: they never print secret values.
 
 ```bash
-lockodile doctor --json                                      # check 1Password CLI readiness
-lockodile check op://Dev/API/token env://GITHUB_TOKEN --json # verify references without printing values
-lockodile check file://token --base-dir . --json             # resolve a relative file:// reference
-lockodile read op://Dev/API/token                            # print resolved secret value to stdout
-lockodile version                                            # print version
-lockodile help                                               # print usage
+lockodile doctor --json                                                        # check SOPS CLI readiness
+lockodile check sops://~/secrets/api.enc.yaml#api.token env://GITHUB_TOKEN --json # verify references without printing values
+lockodile check file://token --base-dir . --json                               # resolve a relative file:// reference
+lockodile read sops://~/secrets/api.enc.yaml#api.token                         # print resolved secret value to stdout
+lockodile version                                                              # print version
+lockodile help                                                                 # print usage
 ```
 
 | Exit code | Meaning |
 | :--- | :--- |
 | `0` | Command succeeded |
-| `1` | Command failed (missing secret, auth required, or backend failure) |
+| `1` | Command failed (missing secret, missing SOPS CLI/key, or backend failure) |
 | `2` | Invalid command line usage |
 
 ## Refusal codes
 
 Every `LockodileError` names the code, the reference/variable/path, and a runnable recovery command — never the secret value:
 
-`INVALID_REFERENCE`, `ENV_MISSING`, `FILE_MISSING`, `FILE_INSECURE`, `FILE_UNREADABLE`, `OP_UNAVAILABLE`, `OP_AUTH_REQUIRED`, `OP_READ_FAILED`, `SOPS_UNAVAILABLE`, `SOPS_KEY_MISSING`, `SOPS_READ_FAILED`, plus CLI codes `MISSING_REFERENCE` and `UNEXPECTED_FAILURE`.
+`INVALID_REFERENCE`, `ENV_MISSING`, `FILE_MISSING`, `FILE_INSECURE`, `FILE_UNREADABLE`, `SOPS_UNAVAILABLE`, `SOPS_KEY_MISSING`, `SOPS_READ_FAILED`, plus CLI codes `MISSING_REFERENCE` and `UNEXPECTED_FAILURE`.
 
 <!-- generated: public-kit.readme-footer -->
 ## Documentation

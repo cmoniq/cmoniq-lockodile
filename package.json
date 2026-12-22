@@ -1,7 +1,7 @@
 {
   "name": "@cmoniq/cmoniq-lockodile",
   "version": "0.2.3",
-  "description": "Zero-dependency secret resolver for op://, sops://, env://, and file:// references",
+  "description": "Zero-dependency secret resolver for sops://, env://, and file:// references",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

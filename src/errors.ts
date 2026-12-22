@@ -5,9 +5,6 @@
  */
 export type LockodileErrorCode =
   | "INVALID_REFERENCE"
-  | "OP_UNAVAILABLE"
-  | "OP_AUTH_REQUIRED"
-  | "OP_READ_FAILED"
   | "SOPS_UNAVAILABLE"
   | "SOPS_KEY_MISSING"
   | "SOPS_READ_FAILED"

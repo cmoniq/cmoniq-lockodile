@@ -8,7 +8,7 @@ import { COMMAND_FLAGS, COMMANDS, type CommandName, VERSION } from "./cli-levels
 
 /** What every command does, one line each. */
 const COMMAND_SUMMARY: Readonly<Record<CommandName, string>> = {
-  doctor: "check that 1Password is ready, without printing any secret value",
+  doctor: "check that the SOPS CLI is ready, without printing any secret value",
   check: "check that one or more secret references resolve, without printing their values",
   read: "print the value of a secret reference to stdout",
   version: "print the version of lockodile",
@@ -60,17 +60,16 @@ const EXIT_CODES = [
 /** The schemes of the secret references, one line each. */
 const SCHEMES = [
   "Schemes:",
-  "  op://<vault>/<item>/<field>   1Password CLI (uses op.exe on WSL for Windows Hello)",
-  "  sops://<path>[#<key>]         SOPS-encrypted file (decrypted with age/SOPS without a shell)",
-  "  env://<VAR_NAME>              Process environment variable",
-  "  file://<path>                 Private file (requires chmod 600 on POSIX)",
+  "  sops://<path>[#<key>]   SOPS-encrypted file (decrypted with age/SOPS without a shell)",
+  "  env://<VAR_NAME>        Process environment variable",
+  "  file://<path>           Private file (requires chmod 600 on POSIX)",
 ].join("\n")
 
 /** The usage of the tool, printed when the command line asks for it. */
 export function rootUsage(): string {
   const commands = COMMANDS.map((name) => `  ${name.padEnd(10)}${COMMAND_SUMMARY[name]}`).join("\n")
   return [
-    `lockodile ${VERSION} — secrets resolver (op://, sops://, env://, file://)`,
+    `lockodile ${VERSION} — secrets resolver (sops://, env://, file://)`,
     "",
     "Usage:",
     ...COMMANDS.map((name) => `  ${COMMAND_USAGE[name]}`),

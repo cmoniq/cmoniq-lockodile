@@ -131,7 +131,7 @@ test("a command that reads a reference and gets none is refused with the exit co
 })
 
 test("a command that reads one reference and gets two is refused with the exit code 2", () => {
-  const answer = runCliProgram(["read", "op://Dev/App/one", "op://Dev/App/two"])
+  const answer = runCliProgram(["read", "env://ONE", "env://TWO"])
   assert.equal(answer.code, 2)
   assert.equal(answer.stdout, "")
   assert.match(answer.stderr, /too many references/)

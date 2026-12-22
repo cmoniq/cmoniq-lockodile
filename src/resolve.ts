@@ -1,15 +1,14 @@
 /**
- * Scheme-based secret resolution for lockodile (`op://`, `sops://`, `env://`, `file://`).
+ * Scheme-based secret resolution for lockodile (`sops://`, `env://`, `file://`).
  *
  * Schemes are explicit so callers never guess whether a string is a literal, an environment
- * variable, a file path, a SOPS-encrypted file, or a 1Password URI. Resolved `op://` and
- * `sops://` values are cached in memory per resolver instance.
+ * variable, a file path, or a SOPS-encrypted file. Resolved `sops://` values are cached in
+ * memory per resolver instance.
  */
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 import { LockodileError } from "./errors.js"
-import { read1PasswordRef, type OnePasswordOptions } from "./onepassword.js"
 import { readSopsRef, type SopsOptions } from "./sops.js"
 import {
   emptyFilePathRefusal,
@@ -21,9 +20,9 @@ import {
   invalidSchemeRefusal,
 } from "./resolver-refusals.js"
 
-export type SecretScheme = "op" | "sops" | "env" | "file"
+export type SecretScheme = "sops" | "env" | "file"
 
-export interface ResolverOptions extends OnePasswordOptions, SopsOptions {
+export interface ResolverOptions extends SopsOptions {
   /** Base directory for relative `file://` and `sops://` references (defaults to `process.cwd()`). */
   readonly baseDir?: string
   /** Override platform checks for POSIX file permission validation (defaults to `process.platform`). */
@@ -45,7 +44,6 @@ export interface SecretResolver {
  * reference even when the scheme itself is the reason of the refusal.
  */
 export function schemeOf(ref: string): SecretScheme | null {
-  if (ref.startsWith("op://")) return "op"
   if (ref.startsWith("sops://")) return "sops"
   if (ref.startsWith("env://")) return "env"
   if (ref.startsWith("file://")) return "file"
@@ -111,7 +109,7 @@ function readEnvVar(ref: string, env: NodeJS.ProcessEnv): string {
   return value
 }
 
-/** Create a reusable secret resolver with in-memory caching for `op://` and `sops://` references. */
+/** Create a reusable secret resolver with in-memory caching for `sops://` references. */
 export function createSecretResolver(options: ResolverOptions = {}): SecretResolver {
   const valueCache = new Map<string, string>()
   const env = options.env ?? process.env
@@ -122,7 +120,7 @@ export function createSecretResolver(options: ResolverOptions = {}): SecretResol
     if (scheme === "file") return readPrivateFile(ref, options)
     const cached = valueCache.get(ref)
     if (cached !== undefined) return cached
-    const value = scheme === "sops" ? readSopsRef(ref, options) : read1PasswordRef(ref, options)
+    const value = readSopsRef(ref, options)
     valueCache.set(ref, value)
     return value
   }
@@ -147,7 +145,7 @@ export function resolveSecret(ref: string, options: ResolverOptions = {}): strin
   return createSecretResolver(options).resolve(ref)
 }
 
-/** Resolve a map of environment variable names to secret references (sharing one `op://` cache). */
+/** Resolve a map of environment variable names to secret references (sharing one `sops://` cache). */
 export function resolveSecretMap(
   refs: Readonly<Record<string, string>>,
   options: ResolverOptions = {},

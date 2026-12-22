@@ -14,9 +14,9 @@ import {
   parseSopsReference,
   resolveSecret,
   resolveSopsBinary,
-  type OpRunner,
 } from "../src/index.js"
 import { runCliAnswer } from "./cli-answer.js"
+import { makeFakeSopsRunner } from "./fake-sops-runner.js"
 
 function withTempDir(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "lockodile-sops-"))
@@ -25,32 +25,6 @@ function withTempDir(fn: (dir: string) => void): void {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-}
-
-function makeFakeSopsRunner(config: {
-  binaries?: readonly string[]
-  outputs?: Readonly<Record<string, string>>
-  error?: { stderr?: string; stdout?: string; message?: string }
-}): { calls: Array<{ binary: string; args: readonly string[] }>; run: OpRunner } {
-  const binaries = new Set(config.binaries ?? ["sops"])
-  const calls: Array<{ binary: string; args: readonly string[] }> = []
-  const run: OpRunner = (binary, args) => {
-    calls.push({ binary, args })
-    if (!binaries.has(binary)) {
-      throw Object.assign(new Error(`spawn ${binary} ENOENT`), { stderr: "" })
-    }
-    if (args[0] === "--version") return "sops 3.13.3"
-    if (config.error) {
-      throw Object.assign(new Error(config.error.message ?? "sops failed"), {
-        stderr: config.error.stderr ?? "",
-        stdout: config.error.stdout ?? "",
-      })
-    }
-    const key = args.join(" ")
-    if (config.outputs && key in config.outputs) return config.outputs[key]!
-    return "decrypted-value\n"
-  }
-  return { calls, run }
 }
 
 test("parseSopsReference and formatSopsExtract handle whole files and dot-separated keys", () => {

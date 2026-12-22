@@ -1,82 +1,21 @@
 import assert from "node:assert/strict"
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import {
   LockodileError,
-  check1Password,
-  createSecretResolver,
-  isWsl,
-  resolveOpBinary,
+  checkSops,
   resolveSecret,
   resolveSecretMap,
   runCli,
-  type OpRunner,
 } from "../src/index.js"
 import { runCliAnswer } from "./cli-answer.js"
-import { makeFakeOpRunner } from "./fake-op-runner.js"
+import { makeFakeSopsRunner } from "./fake-sops-runner.js"
 
-test("isWsl detects WSL via env vars and /proc/version text", () => {
-  assert.equal(isWsl({ WSL_DISTRO_NAME: "Ubuntu" }, "Linux generic"), true)
-  assert.equal(isWsl({}, "Linux 5.15.0-microsoft-standard-WSL2"), true)
-  assert.equal(isWsl({}, "Linux 6.8.0-generic"), false)
-})
-
-test("isWsl reads /proc/version when it is given no version of its own", () => {
-  const onLinux = process.platform === "linux"
-  const expected = onLinux && readFileSync("/proc/version", "utf8").toLowerCase().includes("microsoft")
-  assert.equal(isWsl({}), expected)
-})
-
-test("resolveOpBinary prefers op.exe on WSL and falls back to op", () => {
-  const wslBoth = makeFakeOpRunner({ binaries: ["op.exe", "op"] })
-  assert.equal(resolveOpBinary({ wsl: true, run: wslBoth.run, env: {} }), "op.exe")
-
-  const wslOnlyNative = makeFakeOpRunner({ binaries: ["op"] })
-  assert.equal(resolveOpBinary({ wsl: true, run: wslOnlyNative.run, env: {} }), "op")
-
-  const linux = makeFakeOpRunner({ binaries: ["op.exe", "op"] })
-  assert.equal(resolveOpBinary({ wsl: false, run: linux.run, env: {} }), "op")
-
-  const explicit = makeFakeOpRunner({ binaries: ["/custom/op"] })
-  assert.equal(resolveOpBinary({ env: { LOCKODILE_OP_BIN: "/custom/op" }, run: explicit.run }), "/custom/op")
-})
-
-test("op:// resolves via 1Password CLI and caches per resolver instance", () => {
-  const fake = makeFakeOpRunner({
-    binaries: ["op.exe"],
-    secrets: { "op://Dev/API/token": "super-secret-value" },
-  })
-  const resolver = createSecretResolver({ wsl: true, run: fake.run, env: {} })
-
-  assert.equal(resolver.resolve("op://Dev/API/token"), "super-secret-value")
-  assert.equal(resolver.resolve("op://Dev/API/token"), "super-secret-value")
-
-  const readCalls = fake.calls.filter((c) => c.args[0] === "read")
-  assert.equal(readCalls.length, 1, "second read uses in-memory cache")
-  assert.equal(readCalls[0].binary, "op.exe")
-
-  resolver.clearCache()
-  assert.equal(resolver.resolve("op://Dev/API/token"), "super-secret-value")
-  assert.equal(fake.calls.filter((c) => c.args[0] === "read").length, 2)
-})
-
-test("op:// fails cleanly with typed error codes and never leaks values", () => {
-  const noOp = makeFakeOpRunner({ binaries: [] })
+test("unsupported schemes (including op://) and unprefixed strings fail with INVALID_REFERENCE", () => {
   assert.throws(
-    () => resolveSecret("op://Dev/API/token", { wsl: false, run: noOp.run, env: {} }),
-    (err: unknown) => err instanceof LockodileError && err.code === "OP_UNAVAILABLE",
-  )
-
-  const unauth = makeFakeOpRunner({ binaries: ["op"], authError: "You are not signed in." })
-  assert.throws(
-    () => resolveSecret("op://Dev/API/token", { wsl: false, run: unauth.run, env: {} }),
-    (err: unknown) => err instanceof LockodileError && err.code === "OP_AUTH_REQUIRED",
-  )
-
-  assert.throws(
-    () => resolveSecret("op://only-two-parts", { wsl: false, run: unauth.run, env: {} }),
+    () => resolveSecret("op://Dev/API/token"),
     (err: unknown) => err instanceof LockodileError && err.code === "INVALID_REFERENCE",
   )
 
@@ -184,29 +123,31 @@ test("file:// refuses a path that lockodile cannot read with FILE_UNREADABLE", (
   }
 })
 
-test("resolveSecretMap resolves mixed schemes together", () => {
+test("resolveSecretMap resolves mixed sops://, env://, and file:// schemes together", () => {
   const dir = mkdtempSync(join(tmpdir(), "lockodile-map-"))
   try {
     const keyFile = join(dir, "local.key")
     writeFileSync(keyFile, "from-file\n")
     chmodSync(keyFile, 0o600)
 
-    const fake = makeFakeOpRunner({
-      binaries: ["op"],
-      secrets: { "op://Vault/Item/key": "from-op" },
+    const sopsFile = join(dir, "secrets.enc.yaml")
+    writeFileSync(sopsFile, "sops-placeholder\n")
+
+    const fake = makeFakeSopsRunner({
+      outputs: { [`--decrypt --extract ["api"]["key"] ${sopsFile}`]: "from-sops\n" },
     })
 
     const resolved = resolveSecretMap(
       {
-        OP_KEY: "op://Vault/Item/key",
+        SOPS_KEY: "sops://secrets.enc.yaml#api.key",
         ENV_KEY: "env://MY_ENV",
         FILE_KEY: "file://local.key",
       },
-      { baseDir: dir, env: { MY_ENV: "from-env" }, wsl: false, run: fake.run, platform: "linux" },
+      { baseDir: dir, env: { MY_ENV: "from-env" }, run: fake.run, platform: "linux" },
     )
 
     assert.deepEqual(resolved, {
-      OP_KEY: "from-op",
+      SOPS_KEY: "from-sops",
       ENV_KEY: "from-env",
       FILE_KEY: "from-file",
     })
@@ -215,78 +156,64 @@ test("resolveSecretMap resolves mixed schemes together", () => {
   }
 })
 
-test("check1Password distinguishes desktop/CLI, service-account, unauthenticated, and unavailable", () => {
-  const desktop = makeFakeOpRunner({ binaries: ["op"], accountJson: '{"email":"user@example.com"}' })
-  assert.deepEqual(check1Password({ wsl: false, run: desktop.run, env: {} }), {
+test("checkSops reports availability, binary override precedence, version, and unavailability", () => {
+  const ready = makeFakeSopsRunner({ binaries: ["sops"], versionOutput: "sops 3.13.3 (latest)\n" })
+  assert.deepEqual(checkSops({ run: ready.run, env: {} }), {
     available: true,
-    binary: "op",
-    wsl: false,
-    authMode: "desktop-or-cli",
-    account: "user@example.com",
+    binary: "sops",
+    version: "3.13.3",
   })
 
-  const serviceAcct = check1Password({
-    wsl: false,
-    run: desktop.run,
-    env: { OP_SERVICE_ACCOUNT_TOKEN: "ops_token" },
+  const custom = makeFakeSopsRunner({ binaries: ["/custom/sops"], versionOutput: "sops 3.9.4" })
+  assert.deepEqual(checkSops({ run: custom.run, env: { LOCKODILE_SOPS_BIN: "/custom/sops" } }), {
+    available: true,
+    binary: "/custom/sops",
+    version: "3.9.4",
   })
-  assert.equal(serviceAcct.authMode, "service-account")
 
-  const unauth = makeFakeOpRunner({ binaries: ["op"], authError: "not signed in" })
-  assert.equal(check1Password({ wsl: false, run: unauth.run, env: {} }).authMode, "unauthenticated")
-
-  const missing = makeFakeOpRunner({ binaries: [] })
-  assert.equal(check1Password({ wsl: true, run: missing.run, env: {} }).authMode, "unavailable")
-
-  const notJson = makeFakeOpRunner({ binaries: ["op"], accountJson: "not json at all" })
-  const withoutAccount = check1Password({ wsl: false, run: notJson.run, env: {} })
-  assert.equal(withoutAccount.authMode, "desktop-or-cli")
-  assert.equal(withoutAccount.account, undefined)
-})
-
-test("a failure of the 1Password CLI that is no error carries the reason as it was", () => {  const run: OpRunner = (binary, args) => {
-    if (args[0] === "--version") return "2.30.0\n"
-    throw "the CLI is on fire"
-  }
-
-  assert.throws(
-    () => resolveSecret("op://Dev/App/secret", { wsl: false, run, env: {} }),
-    (err: unknown) =>
-      err instanceof LockodileError &&
-      err.code === "OP_READ_FAILED" &&
-      err.message.includes("the CLI is on fire"),
-  )
+  const missing = makeFakeSopsRunner({ binaries: [] })
+  const unavailable = checkSops({ run: missing.run, env: {} })
+  assert.equal(unavailable.available, false)
+  assert.equal(unavailable.binary, null)
+  assert.match(unavailable.error ?? "", /not installed/)
 })
 
 test("CLI doctor and check return machine-readable --json without ever printing secret values", () => {
-  const fake = makeFakeOpRunner({
-    binaries: ["op"],
-    secrets: { "op://Dev/App/secret": "TOP_SECRET_DO_NOT_PRINT" },
-  })
-  const options = { wsl: false, run: fake.run, env: {} }
+  const dir = mkdtempSync(join(tmpdir(), "lockodile-cli-"))
+  try {
+    const sopsFile = join(dir, "api.enc")
+    writeFileSync(sopsFile, "sops-placeholder\n")
+    const fake = makeFakeSopsRunner({
+      outputs: { [`--decrypt ${sopsFile}`]: "TOP_SECRET_DO_NOT_PRINT\n" },
+    })
+    const options = { run: fake.run, env: {} }
 
-  const doctor = runCliAnswer(["doctor", "--json"], options)
-  assert.equal(doctor.code, 0)
-  assert.equal(doctor.err, "")
-  const status = JSON.parse(doctor.out)
-  assert.equal(status.ok, true)
-  assert.equal(status.onepassword.available, true)
-  assert.equal(status.onepassword.authMode, "desktop-or-cli")
+    const doctor = runCliAnswer(["doctor", "--json"], options)
+    assert.equal(doctor.code, 0)
+    assert.equal(doctor.err, "")
+    const status = JSON.parse(doctor.out)
+    assert.equal(status.ok, true)
+    assert.equal(status.sops.available, true)
+    assert.equal(status.sops.binary, "sops")
+    assert.equal(status.sops.version, "3.13.3")
 
-  const check = runCliAnswer(["check", "op://Dev/App/secret", "--json"], options)
-  assert.equal(check.code, 0)
-  assert.ok(!check.out.includes("TOP_SECRET_DO_NOT_PRINT"), "check must never print the secret value")
-  const parsed = JSON.parse(check.out)
-  assert.equal(parsed.ok, true)
-  assert.equal(parsed.references.length, 1)
-  assert.equal(parsed.references[0].ok, true)
-  assert.equal(parsed.references[0].scheme, "op")
-  assert.equal(parsed.references[0].ref, "op://Dev/App/secret")
-  assert.equal(parsed.references[0].bytes, Buffer.byteLength("TOP_SECRET_DO_NOT_PRINT", "utf8"))
+    const check = runCliAnswer(["check", `sops://${sopsFile}`, "--json"], options)
+    assert.equal(check.code, 0)
+    assert.ok(!check.out.includes("TOP_SECRET_DO_NOT_PRINT"), "check must never print the secret value")
+    const parsed = JSON.parse(check.out)
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.references.length, 1)
+    assert.equal(parsed.references[0].ok, true)
+    assert.equal(parsed.references[0].scheme, "sops")
+    assert.equal(parsed.references[0].ref, `sops://${sopsFile}`)
+    assert.equal(parsed.references[0].bytes, Buffer.byteLength("TOP_SECRET_DO_NOT_PRINT", "utf8"))
 
-  const read = runCliAnswer(["read", "op://Dev/App/secret"], options)
-  assert.equal(read.code, 0)
-  assert.equal(read.out, "TOP_SECRET_DO_NOT_PRINT\n")
+    const read = runCliAnswer(["read", `sops://${sopsFile}`], options)
+    assert.equal(read.code, 0)
+    assert.equal(read.out, "TOP_SECRET_DO_NOT_PRINT\n")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test("the CLI checks every reference and leaves with 1 when one of them fails to resolve", () => {

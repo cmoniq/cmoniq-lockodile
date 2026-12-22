@@ -5,7 +5,7 @@
  * never carries any secret value.
  */
 
-const SCHEME_RULE = "Rule: SRQ-LKD-001 (only the explicit schemes op://, sops://, env:// and file:// are resolved)."
+const SCHEME_RULE = "Rule: SRQ-LKD-001 (only the explicit schemes sops://, env:// and file:// are resolved)."
 const SOPS_RULE = "Rule: SRQ-LKD-005 (a sops:// reference is decrypted by the SOPS CLI without a shell)."
 
 /** The sops:// reference has an empty file path or malformed #key fragment. */
@@ -23,7 +23,7 @@ export function sopsUnavailableRefusal(ref: string, binary: string): string {
   return [
     `the secret reference "${ref}" was not resolved.`,
     `The SOPS CLI (${binary}) is not installed on this machine.`,
-    "Install sops (for example via install_sops), then:",
+    "Install the SOPS CLI, then:",
     `Run: lockodile check ${ref}`,
     SOPS_RULE,
   ].join("\n")
