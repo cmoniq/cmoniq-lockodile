@@ -1,6 +1,6 @@
 {
   "name": "@cmoniq/cmoniq-lockodile",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Zero-dependency secret resolver for op://, sops://, env://, and file:// references",
   "license": "FSL-1.1-ALv2",
   "repository": {
