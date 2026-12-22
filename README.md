@@ -1,6 +1,26 @@
-# @cmoniq/cmoniq-lockodile
+<!-- generated: public-kit.readme-header -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/lockup-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./assets/lockup-light.svg" />
+    <img src="./assets/lockup-light.svg" alt="lockodile by Cmoniq — Zero-dependency secret resolver for op://, sops://, env://, and file:// references" width="840" height="110" />
+  </picture>
+</p>
 
-Resolve secrets from explicit URIs with zero dependencies — without invoking a shell or printing secret values.
+<p align="center"><strong>Resolve secrets from explicit URIs with zero dependencies — without invoking a shell or printing secret values.</strong></p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@cmoniq/cmoniq-lockodile"><img src="https://img.shields.io/npm/v/%40cmoniq%2Fcmoniq-lockodile?style=flat-square&amp;color=0EB39C&amp;label=npm" alt="npm version" /></a>
+  &nbsp;
+  <a href="https://github.com/cmoniq/cmoniq-lockodile/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/cmoniq/cmoniq-lockodile/ci.yml?branch=main&amp;style=flat-square&amp;label=CI" alt="CI status" /></a>
+</p>
+
+<p align="center">
+  <a href="llms.txt"><strong><code>llms.txt</code> (For Agents)</strong></a>
+</p>
+<!-- /generated -->
+
+---
 
 `lockodile` resolves `op://`, `sops://`, `env://`, and `file://` references for local developer tools and MCP servers. Every reference uses an explicit URI scheme so configurations never confuse literals with secrets, subprocesses run via `execFileSync` with no shell, and diagnostic commands never print secret values.
 
