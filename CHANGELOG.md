@@ -2,6 +2,22 @@
 
 All notable changes to `@cmoniq/cmoniq-lockodile` are documented in this file.
 
+## 0.3.0 - 2026-12-22
+
+### Breaking Changes
+
+- Remove the 1Password CLI (`op://`) backend, its `check1Password` / `resolveOpBinary` / `read1PasswordRef` exports, and the `OP_UNAVAILABLE`, `OP_AUTH_REQUIRED`, and `OP_READ_FAILED` error codes. `op://` references are now refused with `INVALID_REFERENCE`. Users of external password managers (1Password, Bitwarden, Vault) can inject secrets via `env://` (for example `op run -- ...`).
+- Re-aim `lockodile doctor` at SOPS CLI readiness (`checkSops`), reporting `{ ok, code?, sops: { available, binary, version?, error? } }` with exit code `0` when `sops` is available and `1` (`SOPS_UNAVAILABLE`) when unavailable.
+
+### Added
+
+- Export `checkSops(options?)`, `SopsStatus`, and `CommandRunner` for inspecting SOPS CLI readiness without reading secret values.
+- Add project brand artwork (`icon.svg`, light/dark lockups, and social preview card) and updated `README.md` header with npm and CI badges.
+
+### Documentation
+
+- Update `README.md` and `llms.txt` for the `sops://`, `env://`, and `file://` schemes, `checkSops`, and `lockodile doctor`.
+
 ## 0.2.3 - 2026-12-22
 
 ### Changed
