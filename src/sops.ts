@@ -16,6 +16,7 @@ import {
   sopsReadFailedRefusal,
   sopsUnavailableRefusal,
 } from "./sops-refusals.js"
+import { extractStderr } from "./sops-stderr.js"
 
 /** Subprocess runner invoked without a shell (injectable in unit tests). */
 export type CommandRunner = (binary: string, args: readonly string[], env: NodeJS.ProcessEnv) => string
@@ -38,6 +39,8 @@ export interface SopsStatus {
   readonly binary: string | null
   /** Parsed SOPS version string when available. */
   readonly version?: string
+  /** Typed refusal code when unavailable (`SOPS_UNAVAILABLE` for ENOENT, `SOPS_READ_FAILED` otherwise). */
+  readonly code?: "SOPS_UNAVAILABLE" | "SOPS_READ_FAILED"
   /** Human-readable diagnostic when SOPS is unavailable. */
   readonly error?: string
 }
@@ -55,6 +58,14 @@ const KEY_MISSING_PATTERNS = [
   "could not decrypt data key",
   "error loading age identities",
 ]
+
+function isMissingBinaryError(err: unknown): boolean {
+  if (err && typeof err === "object") {
+    if ((err as { code?: unknown }).code === "ENOENT") return true
+    if (err instanceof Error && /\bENOENT\b/.test(err.message)) return true
+  }
+  return false
+}
 
 function defaultRun(binary: string, args: readonly string[], env: NodeJS.ProcessEnv): string {
   return execFileSync(binary, [...args], {
@@ -87,11 +98,21 @@ export function checkSops(options: SopsOptions = {}): SopsStatus {
       binary: candidate,
       ...(version === undefined ? {} : { version }),
     }
-  } catch {
+  } catch (err) {
+    if (isMissingBinaryError(err)) {
+      return {
+        available: false,
+        binary: null,
+        code: "SOPS_UNAVAILABLE",
+        error: `The SOPS CLI (${candidate}) is not installed on PATH. Install sops, then: lockodile doctor --json`,
+      }
+    }
+    const detail = extractStderr(err)
     return {
       available: false,
       binary: null,
-      error: `The SOPS CLI (${candidate}) is not installed on PATH. Install sops, then: lockodile doctor --json`,
+      code: "SOPS_READ_FAILED",
+      error: `The SOPS CLI (${candidate}) failed to answer --version: ${detail}`,
     }
   }
 }
@@ -139,16 +160,6 @@ function expandSopsPath(rawPath: string, baseDir: string): string {
   return isAbsolute(rawPath) ? rawPath : resolve(baseDir, rawPath)
 }
 
-function extractStderr(err: unknown): string {
-  if (err && typeof err === "object") {
-    const stderr = (err as { stderr?: unknown }).stderr
-    if (typeof stderr === "string" && stderr.trim()) return stderr.trim()
-    if (Buffer.isBuffer(stderr) && stderr.toString("utf8").trim()) return stderr.toString("utf8").trim()
-    if (err instanceof Error && err.message) return err.message
-  }
-  return String(err)
-}
-
 /** Decrypt a `sops://<path>` or `sops://<path>#<key>` reference via the SOPS CLI. */
 export function readSopsRef(ref: string, options: SopsOptions = {}): string {
   const { rawPath, key } = parseSopsReference(ref)
@@ -160,11 +171,18 @@ export function readSopsRef(ref: string, options: SopsOptions = {}): string {
 
   const env = options.env ?? process.env
   const run = options.run ?? defaultRun
-  const binary = resolveSopsBinary({ ...options, env, run })
-  if (!binary) {
-    const expected = options.sopsBin?.trim() || env.LOCKODILE_SOPS_BIN?.trim() || "sops"
+  const status = checkSops({ ...options, env, run })
+  if (!status.available || !status.binary) {
+    const expected = sopsBinaryCandidate(options, env)
+    if (status.code === "SOPS_READ_FAILED") {
+      throw new LockodileError(
+        "SOPS_READ_FAILED",
+        sopsReadFailedRefusal(ref, expected, status.error ?? "sops --version failed"),
+      )
+    }
     throw new LockodileError("SOPS_UNAVAILABLE", sopsUnavailableRefusal(ref, expected))
   }
+  const binary = status.binary
 
   const args = key === undefined
     ? ["--decrypt", fullPath]

@@ -9,6 +9,7 @@ import type { CommandRunner } from "../src/index.js"
 export interface FakeSopsConfig {
   readonly binaries?: readonly string[]
   readonly versionOutput?: string
+  readonly versionError?: { readonly code?: string; readonly stderr?: string; readonly message?: string }
   readonly outputs?: Readonly<Record<string, string>>
   readonly error?: { readonly stderr?: string; readonly stdout?: string; readonly message?: string }
 }
@@ -24,9 +25,17 @@ export function makeFakeSopsRunner(config: FakeSopsConfig = {}): FakeSopsRunner 
   const run: CommandRunner = (binary, args) => {
     calls.push({ binary, args })
     if (!binaries.has(binary)) {
-      throw Object.assign(new Error(`spawn ${binary} ENOENT`), { stderr: "" })
+      throw Object.assign(new Error(`spawn ${binary} ENOENT`), { code: "ENOENT", stderr: "" })
     }
-    if (args[0] === "--version") return config.versionOutput ?? "sops 3.13.3"
+    if (args[0] === "--version") {
+      if (config.versionError) {
+        throw Object.assign(new Error(config.versionError.message ?? "sops --version failed"), {
+          ...(config.versionError.code === undefined ? {} : { code: config.versionError.code }),
+          stderr: config.versionError.stderr ?? "",
+        })
+      }
+      return config.versionOutput ?? "sops 3.13.3"
+    }
     if (config.error) {
       throw Object.assign(new Error(config.error.message ?? "sops failed"), {
         stderr: config.error.stderr ?? "",
