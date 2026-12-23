@@ -6,12 +6,29 @@ import test from "node:test"
 import {
   LockodileError,
   checkSops,
+  parseSecretScheme,
   resolveSecret,
   resolveSecretMap,
-  runCli,
+  schemeOf,
 } from "../src/index.js"
 import { runCliAnswer } from "./cli-answer.js"
 import { makeFakeSopsRunner } from "./fake-sops-runner.js"
+
+test("schemeOf and parseSecretScheme name the scheme of a reference and refuse one that names none", () => {
+  assert.equal(schemeOf("sops://~/secrets/api.enc.yaml#api.token"), "sops")
+  assert.equal(schemeOf("env://GITHUB_TOKEN"), "env")
+  assert.equal(schemeOf("file://~/.config/my-app/token"), "file")
+  assert.equal(schemeOf("op://Dev/API/token"), null)
+  assert.equal(schemeOf("plain-unprefixed-value"), null)
+
+  assert.equal(parseSecretScheme("sops://secrets/api.enc"), "sops")
+  assert.equal(parseSecretScheme("env://GITHUB_TOKEN"), "env")
+  assert.equal(parseSecretScheme("file://token.key"), "file")
+  assert.throws(
+    () => parseSecretScheme("plain-unprefixed-value"),
+    (err: unknown) => err instanceof LockodileError && err.code === "INVALID_REFERENCE",
+  )
+})
 
 test("unsupported schemes (including op://) and unprefixed strings fail with INVALID_REFERENCE", () => {
   assert.throws(
@@ -217,17 +234,13 @@ test("CLI doctor and check return machine-readable --json without ever printing 
 })
 
 test("the CLI checks every reference and leaves with 1 when one of them fails to resolve", () => {
-  let out = ""
-  let err = ""
-  const code = runCli(["check", "env://LOCKODILE_FIRST", "env://LOCKODILE_ABSENT", "--json"], {
-    stdout: (s) => { out += s },
-    stderr: (s) => { err += s },
-    resolverOptions: { env: { LOCKODILE_FIRST: "first-value" } },
+  const answer = runCliAnswer(["check", "env://LOCKODILE_FIRST", "env://LOCKODILE_ABSENT", "--json"], {
+    env: { LOCKODILE_FIRST: "first-value" },
   })
 
-  assert.equal(code, 1)
-  assert.equal(err, "")
-  const parsed = JSON.parse(out)
+  assert.equal(answer.code, 1)
+  assert.equal(answer.err, "")
+  const parsed = JSON.parse(answer.out)
   assert.equal(parsed.ok, false)
   assert.equal(parsed.references.length, 2)
   assert.equal(parsed.references[0].ok, true)
@@ -235,33 +248,23 @@ test("the CLI checks every reference and leaves with 1 when one of them fails to
   assert.equal(parsed.references[1].ok, false)
   assert.equal(parsed.references[1].code, "ENV_MISSING")
   assert.equal(parsed.references[1].ref, "env://LOCKODILE_ABSENT")
-  assert.ok(!out.includes("first-value"), "check must never print the secret value")
+  assert.ok(!answer.out.includes("first-value"), "check must never print the secret value")
 })
 
 test("the CLI refuses a word it does not know with the exit code 2", () => {
-  let out = ""
-  let err = ""
-  const code = runCli(["bogus"], {
-    stdout: (s) => { out += s },
-    stderr: (s) => { err += s },
-  })
+  const answer = runCliAnswer(["bogus"], {})
 
-  assert.equal(code, 2)
-  assert.equal(out, "")
-  assert.match(err, /unknown command: bogus/)
+  assert.equal(answer.code, 2)
+  assert.equal(answer.out, "")
+  assert.match(answer.err, /unknown command: bogus/)
 })
 
 test("the CLI answers a missing reference with the exit code 2 and a typed code", () => {
-  let out = ""
-  let err = ""
-  const code = runCli(["check", "--json"], {
-    stdout: (s) => { out += s },
-    stderr: (s) => { err += s },
-  })
+  const answer = runCliAnswer(["check", "--json"], {})
 
-  assert.equal(code, 2)
-  assert.equal(err, "")
-  const answer = JSON.parse(out)
-  assert.equal(answer.ok, false)
-  assert.equal(answer.code, "MISSING_REFERENCE")
+  assert.equal(answer.code, 2)
+  assert.equal(answer.err, "")
+  const parsed = JSON.parse(answer.out)
+  assert.equal(parsed.ok, false)
+  assert.equal(parsed.code, "MISSING_REFERENCE")
 })

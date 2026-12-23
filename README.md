@@ -58,8 +58,9 @@ const single = resolveSecret("file://~/.config/my-app/token")
 | `schemeOf(ref)` | Return `"sops" \| "env" \| "file" \| null` without throwing |
 | `parseSecretScheme(ref)` | Return the explicit scheme or throw `LockodileError` (`INVALID_REFERENCE`) |
 | `checkSops(options?)` | Inspect SOPS CLI availability and version without reading secrets |
-| `resolveSopsBinary(options?)` | Resolve the `sops` binary (`sopsBin` > `LOCKODILE_SOPS_BIN` > `sops`) |
+| `resolveSopsBinary(options?)` | Resolve the `sops` binary (`sopsBin` > `LOCKODILE_SOPS_BIN` > `sops`); `null` when the SOPS CLI does not answer `--version` |
 | `parseSopsReference(ref)` | Parse `sops://<path>` or `sops://<path>#<key>` into path and optional key |
+| `formatSopsExtract(key)` | Encode a dot-separated key path as the `--extract` expression of the SOPS CLI (`["api"]["token"]`) |
 | `LockodileError` | Structured error with typed `code` (`LockodileErrorCode`) naming the reference, never the secret |
 | `runCli(argv, io?)` | Run the CLI programmatically with injectable stdout/stderr and resolver options |
 
@@ -103,6 +104,41 @@ lockodile help                                                                 #
 | `0` | Command succeeded |
 | `1` | Command failed (missing secret, missing SOPS CLI/key, or backend failure) |
 | `2` | Invalid command line usage |
+
+Every level prints its own usage and leaves with `0` when it is asked for it (`lockodile --help`, `lockodile doctor --help`, `lockodile check --help`, `lockodile read --help`, `lockodile version --help`); a word a level does not know is refused by name on stderr with the exit code `2`.
+
+### JSON output
+
+`doctor --json` answers with `ok`, the refusal code `SOPS_UNAVAILABLE` when the SOPS CLI is not ready, and the readiness of the CLI under `sops`:
+
+```json
+{
+  "ok": true,
+  "sops": {
+    "available": true,
+    "binary": "sops",
+    "version": "3.13.3"
+  }
+}
+```
+
+`check --json` answers with `ok` — true when every reference resolves — and one entry per reference with its scheme, the reference, the number of bytes of the value, and, for a reference that does not resolve, its refusal code and its refusal:
+
+```json
+{
+  "ok": true,
+  "references": [
+    {
+      "ok": true,
+      "scheme": "sops",
+      "ref": "sops://~/secrets/api.enc.yaml#api.token",
+      "bytes": 42
+    }
+  ]
+}
+```
+
+A `check --json` that names no reference answers with `ok: false` and the refusal code `MISSING_REFERENCE`.
 
 ## Refusal codes
 

@@ -5,7 +5,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   LockodileError,
@@ -17,6 +17,7 @@ import {
 } from "../src/index.js"
 import { runCliAnswer } from "./cli-answer.js"
 import { makeFakeSopsRunner } from "./fake-sops-runner.js"
+import { refusalOf } from "./refusal-of.js"
 
 function withTempDir(fn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "lockodile-sops-"))
@@ -85,6 +86,17 @@ test("sops:// decrypts whole files, extracts structured keys, and caches per res
   })
 })
 
+test("sops:// expands a leading tilde to the home directory", () => {
+  const missing = join(homedir(), ".lockodile-does-not-exist.enc")
+  assert.throws(
+    () => resolveSecret("sops://~/.lockodile-does-not-exist.enc", { env: {}, run: makeFakeSopsRunner({}).run }),
+    (err: unknown) =>
+      err instanceof LockodileError &&
+      err.code === "FILE_MISSING" &&
+      err.message.includes(missing),
+  )
+})
+
 test("sops:// fails cleanly with FILE_MISSING, SOPS_UNAVAILABLE, SOPS_KEY_MISSING, and SOPS_READ_FAILED without leaking stdout", () => {
   withTempDir((dir) => {
     const existing = join(dir, "item.enc")
@@ -128,6 +140,80 @@ test("sops:// fails cleanly with FILE_MISSING, SOPS_UNAVAILABLE, SOPS_KEY_MISSIN
         err.code === "SOPS_READ_FAILED" &&
         !err.message.includes(leaked),
     )
+  })
+})
+
+test("the refusal of a malformed sops:// reference names the syntax and the way out", () => {
+  const refusal = refusalOf(() => parseSopsReference("sops://a.yaml#a..b"))
+
+  assert.equal(refusal.code, "INVALID_REFERENCE")
+  assert.deepEqual(refusal.lines, [
+    'ERROR [INVALID_REFERENCE]: the secret reference "sops://a.yaml#a..b" was not resolved.',
+    "A sops:// reference names a nonempty file path and an optional #key fragment with nonempty dot-separated segments: sops://<path> or sops://<path>#<key>.",
+    "Run: lockodile --help",
+    "Rule: SRQ-LKD-001 (only the explicit schemes sops://, env:// and file:// are resolved).",
+  ])
+})
+
+test("the refusal of a missing SOPS CLI names the binary and the way out", () => {
+  withTempDir((dir) => {
+    const encFile = join(dir, "item.enc")
+    writeFileSync(encFile, "sops-placeholder\n")
+
+    const refusal = refusalOf(() =>
+      resolveSecret(`sops://${encFile}`, { env: {}, run: makeFakeSopsRunner({ binaries: [] }).run }),
+    )
+
+    assert.equal(refusal.code, "SOPS_UNAVAILABLE")
+    assert.deepEqual(refusal.lines, [
+      `ERROR [SOPS_UNAVAILABLE]: the secret reference "sops://${encFile}" was not resolved.`,
+      "The SOPS CLI (sops) is not installed on this machine.",
+      "Install the SOPS CLI, then:",
+      `Run: lockodile check sops://${encFile}`,
+      "Rule: SRQ-LKD-005 (a sops:// reference is decrypted by the SOPS CLI without a shell).",
+    ])
+  })
+})
+
+test("the refusal of a file that no key can decrypt names the key and the way out", () => {
+  withTempDir((dir) => {
+    const encFile = join(dir, "item.enc")
+    writeFileSync(encFile, "sops-placeholder\n")
+
+    const fake = makeFakeSopsRunner({
+      error: { stderr: "Failed to get the data key required to decrypt the SOPS file." },
+    })
+    const refusal = refusalOf(() => resolveSecret(`sops://${encFile}`, { env: {}, run: fake.run }))
+
+    assert.equal(refusal.code, "SOPS_KEY_MISSING")
+    assert.deepEqual(refusal.lines, [
+      `ERROR [SOPS_KEY_MISSING]: the secret reference "sops://${encFile}" was not decrypted.`,
+      "The SOPS CLI (sops) found no matching decryption key: Failed to get the data key required to decrypt the SOPS file.",
+      "Ensure your age private key is at ~/.config/sops/age/keys.txt (or set SOPS_AGE_KEY_FILE), then:",
+      `Run: lockodile check sops://${encFile}`,
+      "Rule: SRQ-LKD-005 (a sops:// reference is decrypted by the SOPS CLI without a shell).",
+    ])
+  })
+})
+
+test("the refusal of a file the SOPS CLI cannot read names the cause and the way out", () => {
+  withTempDir((dir) => {
+    const encFile = join(dir, "item.enc")
+    writeFileSync(encFile, "sops-placeholder\n")
+
+    const fake = makeFakeSopsRunner({
+      error: { stderr: 'could not find key "missing" in document' },
+    })
+    const refusal = refusalOf(() => resolveSecret(`sops://${encFile}#missing`, { env: {}, run: fake.run }))
+
+    assert.equal(refusal.code, "SOPS_READ_FAILED")
+    assert.deepEqual(refusal.lines, [
+      `ERROR [SOPS_READ_FAILED]: the secret reference "sops://${encFile}#missing" was not decrypted.`,
+      'The SOPS CLI (sops) failed to read the reference: could not find key "missing" in document',
+      "Verify the encrypted file and optional #key path, then:",
+      `Run: lockodile check sops://${encFile}#missing`,
+      "Rule: SRQ-LKD-005 (a sops:// reference is decrypted by the SOPS CLI without a shell).",
+    ])
   })
 })
 

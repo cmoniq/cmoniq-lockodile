@@ -96,7 +96,12 @@ export function checkSops(options: SopsOptions = {}): SopsStatus {
   }
 }
 
-/** Find the SOPS CLI binary: `sopsBin` option > `LOCKODILE_SOPS_BIN` > `sops`. */
+/**
+ * Find the SOPS CLI binary: `sopsBin` option > `LOCKODILE_SOPS_BIN` > `sops`.
+ *
+ * The binary is named when it answers `--version`; a binary that is not installed (or not ready)
+ * yields `null`, so a caller never runs a command that cannot answer.
+ */
 export function resolveSopsBinary(options: SopsOptions = {}): string | null {
   return checkSops(options).binary
 }

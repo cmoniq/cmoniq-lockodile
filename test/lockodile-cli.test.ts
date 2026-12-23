@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
+import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
@@ -16,6 +17,11 @@ import { unexpectedFailureRefusal, VERSION } from "../src/index.js"
 
 /** The built command line of lockodile. */
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.js")
+
+/** The version of the package, read from the manifest the command line reads it from. */
+const PACKAGE_VERSION = (
+  JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }
+).version
 
 /** The answer of the command line: the exit code and the two outputs. */
 interface CliAnswer {
@@ -105,19 +111,19 @@ test("lockodile help prints the usage of the tool and leaves with 0", () => {
   assert.match(answer.stdout, /Usage:/)
 })
 
-test("lockodile version prints the version and leaves with 0", () => {
+test("lockodile version prints the version of package.json and leaves with 0", () => {
   const answer = runCliProgram(["version"])
   assert.equal(answer.code, 0)
   assert.equal(answer.stderr, "")
-  assert.match(answer.stdout, /^\d+\.\d+\.\d+/)
+  assert.equal(answer.stdout.trim(), PACKAGE_VERSION)
 })
 
-test("lockodile prints its version for --version and for -v and leaves with 0", () => {
+test("lockodile prints the version of package.json for --version and for -v and leaves with 0", () => {
   for (const flag of ["--version", "-v"]) {
     const answer = runCliProgram([flag])
     assert.equal(answer.code, 0)
     assert.equal(answer.stderr, "")
-    assert.match(answer.stdout, /^\d+\.\d+\.\d+/)
+    assert.equal(answer.stdout.trim(), PACKAGE_VERSION)
   }
 })
 
@@ -251,6 +257,14 @@ test("a flag that needs a value and gets none is refused", () => {
   assert.equal(answer.code, 2)
   assert.equal(answer.stdout, "")
   assert.match(answer.stderr, /--base-dir/)
+})
+
+test("a flag that takes no value and gets one is refused", () => {
+  const answer = runCliProgram(["check", "--json=1", "env://LOCKODILE_TEST_SECRET"])
+  assert.equal(answer.code, 2)
+  assert.equal(answer.stdout, "")
+  assert.match(answer.stderr, /REFUSED: the flag --json of lockodile check takes no value\./)
+  assert.match(answer.stderr, /Run: lockodile check/)
 })
 
 test("the refusal of a failure that lockodile did not expect names the cause", () => {
