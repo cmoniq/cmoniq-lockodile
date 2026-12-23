@@ -2,6 +2,17 @@
 
 All notable changes to `@cmoniq/cmoniq-lockodile` are documented in this file.
 
+## 0.3.1 - 2026-12-23
+
+### Fixed
+
+- Enforce `sops://` reference prefixes strictly, omit raw unprefixed values from refusal messages, and preserve `PATH` when spawning the `sops` CLI.
+- Align SOPS error codes consistently and redact sensitive values from captured `sops` stderr output.
+
+### Documentation
+
+- Document the paired SOPS reference parser export and the JSON output schema of `lockodile doctor` and `lockodile check` in `README.md`.
+
 ## 0.3.0 - 2026-12-22
 
 ### Breaking Changes
