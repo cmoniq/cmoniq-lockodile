@@ -50,6 +50,14 @@ test("the refusal of an empty file path names the path and the way out", () => {
   ])
 })
 
+test("the refusal of an unprefixed value never echoes a potential raw secret (SRQ-LKD-001)", () => {
+  const rawSecret = ["unprefixed", "secret", "payload", "987654321"].join("-")
+  const refusal = refusalOf(() => resolveSecret(rawSecret))
+
+  assert.equal(refusal.code, "INVALID_REFERENCE")
+  assert.equal(refusal.lines.join("\n").includes(rawSecret), false, "unprefixed input must not be echoed verbatim")
+})
+
 test("the refusal of a retired op:// scheme names the supported schemes and the way out", () => {
   const refusal = refusalOf(() => resolveSecret("op://Dev/API/token"))
 

@@ -9,7 +9,7 @@ import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 import { LockodileError } from "./errors.js"
-import { fileMissingRefusal } from "./resolver-refusals.js"
+import { fileMissingRefusal, invalidSchemeRefusal } from "./resolver-refusals.js"
 import {
   invalidSopsReferenceRefusal,
   sopsKeyMissingRefusal,
@@ -86,9 +86,18 @@ function sopsBinaryCandidate(options: SopsOptions, env: NodeJS.ProcessEnv): stri
   return options.sopsBin?.trim() || env.LOCKODILE_SOPS_BIN?.trim() || "sops"
 }
 
+function resolveSopsEnv(customEnv: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+  if (customEnv === undefined) return process.env
+  // Preserve host PATH when caller supplies a partial env without an explicit PATH key.
+  if (!("PATH" in customEnv) && process.env.PATH !== undefined) {
+    return { ...customEnv, PATH: process.env.PATH }
+  }
+  return customEnv
+}
+
 /** Check whether the SOPS CLI is installed and ready to answer `sops --decrypt`. */
 export function checkSops(options: SopsOptions = {}): SopsStatus {
-  const env = options.env ?? process.env
+  const env = resolveSopsEnv(options.env)
   const run = options.run ?? defaultRun
   const candidate = sopsBinaryCandidate(options, env)
   try {
@@ -129,6 +138,9 @@ export function resolveSopsBinary(options: SopsOptions = {}): string | null {
 
 /** Parse a `sops://<path>` or `sops://<path>#<key>` reference. */
 export function parseSopsReference(ref: string): ParsedSopsRef {
+  if (!ref.startsWith("sops://")) {
+    throw new LockodileError("INVALID_REFERENCE", invalidSchemeRefusal(ref))
+  }
   const target = ref.slice("sops://".length)
   const hashIndex = target.indexOf("#")
   if (hashIndex === -1) {
@@ -169,7 +181,7 @@ export function readSopsRef(ref: string, options: SopsOptions = {}): string {
     throw new LockodileError("FILE_MISSING", fileMissingRefusal(fullPath, options.baseDir))
   }
 
-  const env = options.env ?? process.env
+  const env = resolveSopsEnv(options.env)
   const run = options.run ?? defaultRun
   const status = checkSops({ ...options, env, run })
   if (!status.available || !status.binary) {

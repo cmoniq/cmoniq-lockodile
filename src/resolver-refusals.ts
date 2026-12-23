@@ -17,8 +17,10 @@ const VALUE_RULE = "Rule: SRQ-LKD-003 (an env:// reference reads the named varia
 
 /** The reference does not start with a scheme lockodile resolves. */
 export function invalidSchemeRefusal(ref: string): string {
+  // Never echo an unprefixed value verbatim: a caller may have passed a raw secret by mistake (SRQ-LKD-001).
+  const refLabel = ref.includes("://") ? `"${ref}"` : "(unprefixed value omitted)"
   return [
-    `the secret reference "${ref}" was not resolved.`,
+    `the secret reference ${refLabel} was not resolved.`,
     `The reference does not start with one of the schemes lockodile resolves: ${SCHEMES}.`,
     "Run: lockodile --help",
     SCHEME_RULE,

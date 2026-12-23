@@ -9,6 +9,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   LockodileError,
+  checkSops,
   createSecretResolver,
   formatSopsExtract,
   parseSopsReference,
@@ -39,12 +40,34 @@ test("parseSopsReference and formatSopsExtract handle whole files and dot-separa
 })
 
 test("invalid sops:// references fail with INVALID_REFERENCE", () => {
-  for (const bad of ["sops://", "sops://#key", "sops://a.yaml#", "sops://a.yaml#a..b", "sops://a.yaml#.a"]) {
+  for (const bad of ["sops://", "sops://#key", "sops://a.yaml#", "sops://a.yaml#a..b", "sops://a.yaml#.a", "env://TOKEN", "file:///tmp/secret", "bare-secret-value"]) {
     assert.throws(
       () => parseSopsReference(bad),
       (err: unknown) => err instanceof LockodileError && err.code === "INVALID_REFERENCE",
     )
   }
+})
+
+test("checkSops preserves host PATH when options.env omits PATH, while honoring explicit empty PATH", () => {
+  let seenEnv: NodeJS.ProcessEnv | undefined
+  checkSops({
+    env: { LOCKODILE_SOPS_BIN: "sops" },
+    run: (_bin, _args, env) => {
+      seenEnv = env
+      return "sops 3.13.3\n"
+    },
+  })
+  assert.equal(seenEnv?.PATH, process.env.PATH)
+
+  let explicitEmptyEnv: NodeJS.ProcessEnv | undefined
+  checkSops({
+    env: { PATH: "" },
+    run: (_bin, _args, env) => {
+      explicitEmptyEnv = env
+      return "sops 3.13.3\n"
+    },
+  })
+  assert.equal(explicitEmptyEnv?.PATH, "")
 })
 
 test("resolveSopsBinary respects sopsBin > LOCKODILE_SOPS_BIN > sops precedence", () => {
