@@ -13,7 +13,6 @@ lockodile (`@cmoniq/cmoniq-lockodile`) is the zero-dependency secrets resolver a
 
 | Term | Meaning |
 |---|---|
-| **secret reference** | A string that begins with an explicit URI scheme and names a target of that scheme: `sops://<path>` (or `sops://<path>#<key>`), `env://<VAR_NAME>`, or `file://<path>`. |
 | **map of secret references** | A record whose keys name the values a caller wants and whose values are secret references. `resolveSecretMap` resolves every value of the record and returns a record with the same keys. |
 | **SOPS CLI availability** | Whether the SOPS CLI binary (`sopsBin` > `LOCKODILE_SOPS_BIN` > `sops`) answers `--version`: `available` when it succeeds, `unavailable` otherwise. |
 | **refusal code** | The typed code that a refusal of lockodile carries: `INVALID_REFERENCE`, `SOPS_UNAVAILABLE`, `SOPS_KEY_MISSING`, `SOPS_READ_FAILED`, `ENV_MISSING`, `FILE_MISSING`, `FILE_INSECURE`, `FILE_UNREADABLE`, `MISSING_REFERENCE`, or `UNEXPECTED_FAILURE`. |

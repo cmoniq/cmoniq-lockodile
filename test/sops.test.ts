@@ -277,7 +277,7 @@ function hasRealSopsAndAge(): boolean {
 
 test(
   "end-to-end decryption with real sops and age covers binary, dotenv, yaml, and missing key refusal",
-  { skip: !hasRealSopsAndAge() },
+  { skip: hasRealSopsAndAge() ? false : "sops and age-keygen are not installed" },
   () => {
     withTempDir((dir) => {
       const keyFile = join(dir, "keys.txt")
