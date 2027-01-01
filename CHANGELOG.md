@@ -2,6 +2,16 @@
 
 All notable changes to `@cmoniq/cmoniq-lockodile` are documented in this file.
 
+## 0.4.0 - 2027-01-01
+
+### Added
+
+- Added documented user workflows (`WORKFLOWS.md`) covering secret resolution, doctor checks, and failure handling.
+
+### Documentation
+
+- Added npm package keywords for improved discovery.
+
 ## 0.3.1 - 2026-12-23
 
 ### Fixed

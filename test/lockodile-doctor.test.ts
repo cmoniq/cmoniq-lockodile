@@ -52,7 +52,7 @@ test("CLI doctor honors LOCKODILE_SOPS_BIN override", () => {
   assert.equal(status.sops.version, "3.10.0")
 })
 
-test("CLI doctor prints one summary line when ready and ERROR [SOPS_UNAVAILABLE] when not", () => {
+test("WF-LKD-01: CLI doctor prints one summary line when ready and ERROR [SOPS_UNAVAILABLE] when not", () => {
   const readyRunner = makeFakeSopsRunner({ binaries: ["sops"], versionOutput: "sops 3.13.3" })
   const ready = runCliAnswer(["doctor"], { run: readyRunner.run, env: {} })
   assert.equal(ready.code, 0)

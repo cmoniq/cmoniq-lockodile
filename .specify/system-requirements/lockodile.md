@@ -28,4 +28,4 @@ lockodile (`@cmoniq/cmoniq-lockodile`) is the zero-dependency secrets resolver a
 
 ## Notes
 
-- **SRQ-LKD-002 (retired 2026-12-23):** Removed the 1Password CLI (`op://`) backend with Simon's approval (`3A`). External password managers (1Password, Bitwarden, Vault) work cleanly through `env://` (for example `op run -- ...`).
+- **SRQ-LKD-002 (retired 2026-12-23):** Removed the 1Password CLI (`op://`) backend with the developer's approval (`3A`). External password managers (1Password, Bitwarden, Vault) work cleanly through `env://` (for example `op run -- ...`).

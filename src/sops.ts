@@ -68,6 +68,7 @@ function isMissingBinaryError(err: unknown): boolean {
 }
 
 function defaultRun(binary: string, args: readonly string[], env: NodeJS.ProcessEnv): string {
+  // connection: outside — sops
   return execFileSync(binary, [...args], {
     encoding: "utf8",
     env,

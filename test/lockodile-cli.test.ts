@@ -144,7 +144,7 @@ test("a command that reads one reference and gets two is refused with the exit c
   assert.match(answer.stderr, /takes one reference/)
 })
 
-test("lockodile check verifies two references and leaves with 0 when both resolve", () => {
+test("WF-LKD-01: lockodile check verifies two references and leaves with 0 when both resolve", () => {
   const answer = runCliProgram(["check", "env://LOCKODILE_FIRST", "env://LOCKODILE_SECOND"], {
     LOCKODILE_FIRST: "first-value",
     LOCKODILE_SECOND: "second-value",
@@ -157,7 +157,7 @@ test("lockodile check verifies two references and leaves with 0 when both resolv
   assert.ok(!answer.stdout.includes("second-value"), "check never prints a secret value")
 })
 
-test("lockodile check leaves with 1 and names the reference that fails to resolve", () => {
+test("WF-LKD-01: lockodile check leaves with 1 and names the reference that fails to resolve", () => {
   const answer = runCliProgram(
     ["check", "env://LOCKODILE_FIRST", "env://LOCKODILE_ABSENT_FROM_THE_ENVIRONMENT"],
     { LOCKODILE_FIRST: "first-value" },

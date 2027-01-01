@@ -2,7 +2,7 @@
 title: "VIS-LKD-001 — Secret-free configuration through explicit references"
 draft_state: ai-generated
 verified: 2026-12-17
-ai_reason: "Written from the vision statement that Simon approved on 2026-12-17, but not yet reviewed as a page."
+ai_reason: "Written from the vision statement that the developer approved on 2026-12-17, but not yet reviewed as a page."
 ---
 
 # VIS-LKD-001 — Secret-free configuration through explicit references

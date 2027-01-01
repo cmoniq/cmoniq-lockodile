@@ -70,7 +70,7 @@ test("the refusal of a retired op:// scheme names the supported schemes and the 
   ])
 })
 
-test("the refusal of a missing variable names the variable and the way out", () => {
+test("WF-LKD-01: the refusal of a missing variable names the variable and the way out", () => {
   const refusal = refusalOf(() => resolveSecret("env://LOCKODILE_MISSING_VARIABLE"))
 
   assert.equal(refusal.code, "ENV_MISSING")
@@ -101,7 +101,7 @@ test("the refusal of a missing file names where it looked and the way out", () =
   }
 })
 
-test("the refusal of a file that others can read names the way out as a command", () => {
+test("WF-LKD-01: the refusal of a file that others can read names the way out as a command", () => {
   const dir = mkdtempSync(join(tmpdir(), "lockodile-refusal-"))
   try {
     const path = join(dir, "open.key")
